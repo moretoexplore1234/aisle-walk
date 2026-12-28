@@ -1,0 +1,706 @@
+<!doctype html><html lang="en"><head><title>Aisle Walk</title>
+<meta name="description" content="A shopping list that plans your walk through the supermarket. Type items, each one is matched to a store section on a floor plan, and a dotted route with numbered stops shows the order to shop. Clean floor plan with pastel departments. Also called a grocery list app, store map or shopping route planner.">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0B7A6A"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root {
+  /* Layout: list on the left, sticky floor plan on the right; List/Map tabs on phones.
+     Color: cool paper neutrals, one teal accent for pins and the route, pastel department tints. */
+  --bg: #F1F4F5;
+  --surface: #FFFFFF;
+  --surface-2: #E8EDEF;
+  --fg: #14232B;
+  --muted: #586A73;
+  --line: #D3DBDF;
+  --accent: #0B7A6A;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #DDF1EC;
+  --warn: #9A5A00;
+  --warn-soft: #FBEBD0;
+  --danger: #B3261E;
+  --sat: 44%;
+  --lum: 90%;
+  --ssat: 24%;
+  --slum: 70%;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1A20;
+    --surface: #15262E;
+    --surface-2: #1C323B;
+    --fg: #E6EEF1;
+    --muted: #95A8B1;
+    --line: #2A404A;
+    --accent: #43C5AD;
+    --accent-ink: #06211C;
+    --accent-soft: #17403A;
+    --warn: #E8B04C;
+    --warn-soft: #3A2E14;
+    --danger: #F2867F;
+    --sat: 30%;
+    --lum: 22%;
+    --ssat: 20%;
+    --slum: 38%;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1A20;
+  --surface: #15262E;
+  --surface-2: #1C323B;
+  --fg: #E6EEF1;
+  --muted: #95A8B1;
+  --line: #2A404A;
+  --accent: #43C5AD;
+  --accent-ink: #06211C;
+  --accent-soft: #17403A;
+  --warn: #E8B04C;
+  --warn-soft: #3A2E14;
+  --danger: #F2867F;
+  --sat: 30%;
+  --lum: 22%;
+  --ssat: 20%;
+  --slum: 38%;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.45 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  padding-block: 20px 56px;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.wrap {
+  max-width: 1040px;
+  margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 24px; margin-bottom: 16px; }
+h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4px; }
+.lede { margin: 0; color: var(--muted); max-width: 46ch; text-wrap: balance; }
+.status { margin: 0; font-size: 13px; color: var(--muted); min-height: 1.3em; }
+
+.tabs { display: none; gap: 4px; padding: 4px; margin-bottom: 12px; background: var(--surface-2); border-radius: 12px; }
+.tabs button {
+  flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: transparent;
+  font-weight: 600; color: var(--muted);
+}
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; line-height: 20px; text-align: center; }
+.badge:empty { display: none; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+@media (min-width: 820px) {
+  .app { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+  .map-panel { position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 819px) {
+  .tabs { display: flex; }
+  .app[data-view="list"] .map-panel { display: none; }
+  .app[data-view="map"] .list-panel { display: none; }
+}
+
+/* add form */
+.add { display: flex; gap: 8px; }
+.add input {
+  flex: 1; min-width: 0; height: 46px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg);
+}
+.add input::placeholder { color: var(--muted); }
+.primary {
+  height: 46px; padding: 0 20px; border: 0; border-radius: 10px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 600;
+}
+.tip { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+
+/* summary */
+.sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+.sum strong { color: var(--fg); font-weight: 600; }
+.actions { display: flex; gap: 14px; }
+.link { border: 0; background: none; padding: 4px 0; color: var(--accent); font-weight: 600; font-size: 13px; }
+.link:hover { text-decoration: underline; }
+.bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .bar i { transition: width .25s ease; } }
+
+.focusbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+
+/* groups and rows */
+.group { margin-top: 18px; }
+.ghead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dot { width: 12px; height: 12px; border-radius: 4px; flex: none; background: hsl(var(--hue) var(--sat) var(--lum)); border: 1px solid hsl(var(--hue) var(--ssat) var(--slum)); }
+.num { min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 12px; line-height: 20px; text-align: center; letter-spacing: 0; }
+.ghead .cnt { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.rows { list-style: none; margin: 6px 0 0; padding: 0; }
+.row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.check {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0;
+  border-radius: 9px; border: 2px solid var(--muted); background: transparent; color: var(--accent-ink);
+}
+.check svg { width: 16px; height: 16px; opacity: 0; }
+.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.check[aria-checked="true"] svg { opacity: 1; }
+.txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.qty { margin-left: 6px; font-weight: 600; color: var(--accent); }
+.hint { display: block; margin-top: 2px; font-size: 12px; color: var(--warn); }
+.row.done .nm { text-decoration: line-through; color: var(--muted); }
+.secsel {
+  flex: none; width: 118px; height: 34px; padding: 0 6px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); font-size: 13px;
+}
+.secsel.needs { border-color: var(--warn); background: var(--warn-soft); }
+.del { width: 34px; height: 34px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.del:hover { color: var(--danger); background: var(--surface-2); }
+.del svg { width: 14px; height: 14px; }
+
+.empty { margin-top: 20px; padding: 20px; border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
+.empty h2 { margin: 0 0 6px; font: 600 17px var(--font-head); }
+.empty p { margin: 0 auto 14px; max-width: 36ch; color: var(--muted); }
+.ghost { height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+
+/* map */
+.maphead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.maphead h2 { margin: 0; font: 600 17px var(--font-head); }
+.maphead span { font-size: 12px; color: var(--muted); }
+#map { display: block; width: 100%; height: auto; max-width: 100%; }
+#map .floor { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+#map .sec { cursor: pointer; }
+#map .sec rect { fill: hsl(var(--hue) var(--sat) var(--lum)); stroke: hsl(var(--hue) var(--ssat) var(--slum)); stroke-width: 1; }
+#map .sec.has rect { stroke: var(--accent); stroke-width: 2.5; }
+#map .sec.focus rect { stroke: var(--fg); stroke-width: 3; }
+#map .sec text { fill: var(--fg); font: 600 10px var(--font-body); pointer-events: none; }
+#map .zone rect { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+#map .zone.checkout rect { fill: var(--surface); stroke-dasharray: none; stroke: var(--line); stroke-width: 1.5; }
+#map .zone text { fill: var(--muted); font: 600 10px var(--font-body); }
+#map .lane { stroke: var(--line); stroke-width: 2; }
+#map .halo { fill: none; stroke: var(--surface-2); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+#map .route { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 7 5; stroke-linejoin: round; stroke-linecap: round; }
+#map .endpt { fill: var(--accent); }
+#map .pin { pointer-events: none; }
+#map .pin circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+#map .pin text { fill: var(--accent-ink); font: 700 11px var(--font-head); }
+#map .pin.done circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+#map .pin.done path { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.note { margin: 12px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.note strong { color: var(--fg); }
+
+#toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px;
+  background: var(--fg); color: var(--bg); font-size: 14px; z-index: 20;
+}
+</style>
+</head><body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Aisle Walk</h1>
+      <p class="lede">Type what you need. Each item is matched to a store section, and the map plans your walk.</p>
+    </div>
+    <p id="status" class="status" role="status"></p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="View">
+    <button type="button" role="tab" id="tabList" aria-selected="true" aria-controls="listPanel">List <span id="tabCount" class="badge"></span></button>
+    <button type="button" role="tab" id="tabMap" aria-selected="false" aria-controls="mapPanel">Map</button>
+  </div>
+
+  <main class="app" id="app" data-view="list">
+    <section class="panel list-panel" id="listPanel" aria-label="Shopping list">
+      <form id="addForm" class="add" autocomplete="off">
+        <label class="sr" for="newItem">Add items</label>
+        <input id="newItem" type="text" enterkeyhint="done" placeholder="Add an item, like 2 avocados" maxlength="300">
+        <button type="submit" class="primary">Add</button>
+      </form>
+      <p class="tip">Add several at once with commas: milk, eggs, bread.</p>
+
+      <div class="sum" aria-live="polite">
+        <span id="sumText"></span>
+        <span class="actions">
+          <button type="button" class="link" id="copyBtn" hidden>Copy list</button>
+          <button type="button" class="link" id="clearBtn" hidden>Clear picked</button>
+        </span>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="barFill"></i></div>
+
+      <div class="focusbar" id="focusBar" hidden>
+        <span id="focusText"></span>
+        <button type="button" class="link" id="focusClear">Show all</button>
+      </div>
+
+      <div id="groups"></div>
+
+      <div class="empty" id="empty" hidden>
+        <h2>Your list is empty</h2>
+        <p>Add what you need above. Items land in the right section and your route shows up on the map.</p>
+        <button type="button" class="ghost" id="sampleBtn">Load a sample list</button>
+      </div>
+    </section>
+
+    <section class="panel map-panel" id="mapPanel" aria-label="Store map">
+      <div class="maphead"><h2>Store map</h2><span>Typical supermarket layout</span></div>
+      <svg id="map" viewBox="0 0 360 470" role="group" aria-label="Store floor plan with your route"></svg>
+      <p class="note" id="mapNote"></p>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+/*--PURE-START--*/
+const SECTIONS = [
+  { id: 'produce', name: 'Produce', hue: 130, x: 20, y: 284, w: 64, h: 100, stop: 'L1',
+    kw: 'apple|banana|orange|lemon|lime|grape|grapefruit|strawberry|blueberry|raspberry|blackberry|berry|avocado|tomato|potato|sweet potato|yam|onion|garlic|ginger|carrot|celery|lettuce|butter lettuce|romaine|spinach|kale|arugula|cabbage|salad kit|cucumber|pepper|bell pepper|jalapeno|broccoli|cauliflower|zucchini|squash|mushroom|corn|asparagus|green bean|snap pea|pea|cilantro|parsley|basil|mint|dill|scallion|green onion|shallot|leek|melon|watermelon|cantaloupe|peach|plum|nectarine|pear|mango|pineapple|kiwi|cherry|pomegranate|beet|radish|eggplant|fruit|vegetable|veggie|produce|herb|bok choy|brussels sprout|artichoke|fennel|papaya|coconut|fig|apricot|clementine|tangerine|mandarin' },
+  { id: 'bakery', name: 'Bakery', hue: 32, x: 20, y: 198, w: 64, h: 74, stop: 'L2',
+    kw: 'bread|bagel|baguette|roll|bun|hamburger bun|hot dog bun|croissant|muffin|donut|doughnut|cake|cheesecake|cupcake|pie|pie crust|tortilla|pita|naan|sourdough|brioche|loaf|pastry|danish|scone|cinnamon roll|flatbread|english muffin|ciabatta|focaccia' },
+  { id: 'deli', name: 'Deli', hue: 340, x: 20, y: 96, w: 64, h: 92, stop: 'L3',
+    kw: 'deli|ham|turkey|sliced turkey|sliced ham|salami|prosciutto|pepperoni|lunch meat|cold cut|pastrami|bologna|mortadella|capicola|roast beef|rotisserie chicken|rotisserie|hummus|sushi|coleslaw|potato salad|chicken salad|tuna salad|egg salad|guacamole|prepared|deli cheese|salad bar' },
+  { id: 'meat', name: 'Meat & seafood', hue: 6, x: 20, y: 20, w: 150, h: 64, stop: 'T1',
+    kw: 'chicken|chicken breast|chicken thigh|chicken wing|drumstick|beef|ground beef|steak|ribeye|sirloin|tenderloin|brisket|roast|pork|pork chop|chop|bacon|turkey bacon|sausage|hot dog|bratwurst|kielbasa|rib|lamb|veal|ground turkey|ground pork|ground meat|hamburger|meatball|meatloaf|patty|burger|fish|salmon|cod|tilapia|halibut|trout|shrimp|prawn|crab|lobster|scallop|clam|mussel|oyster|seafood|tuna steak|fillet|filet|wing|thigh' },
+  { id: 'dairy', name: 'Dairy & eggs', hue: 212, x: 180, y: 20, w: 160, h: 64, stop: 'T2',
+    kw: 'milk|whole milk|skim milk|almond milk|oat milk|soy milk|butter|buttermilk|cheese|cheddar|mozzarella|parmesan|swiss|provolone|feta|goat cheese|cream cheese|cottage cheese|ricotta|string cheese|shredded cheese|gouda|brie|bleu cheese|pepper jack|cream|heavy cream|half and half|creamer|coffee creamer|yogurt|greek yogurt|egg|sour cream|margarine|whipped cream|kefir|tofu|eggnog' },
+  { id: 'frozen', name: 'Frozen', hue: 255, x: 276, y: 96, w: 64, h: 166, stop: 'R1',
+    kw: 'frozen|ice cream|gelato|sorbet|popsicle|ice pop|ice|ice cube|pizza|french fry|tater tot|hash brown|waffle|pierogi|chicken nugget|fish stick|veggie burger|egg roll|dumpling|burrito|pot pie|tv dinner|onion ring|cool whip' },
+  { id: 'pantry', name: 'Pantry', hue: 48, x: 100, y: 96, w: 160, h: 74, stop: 'M1',
+    kw: 'pasta|spaghetti|penne|macaroni|noodle|egg noodle|ramen|rice|quinoa|couscous|bean|black bean|refried bean|lentil|chickpea|flour|cornstarch|cornmeal|sugar|brown sugar|powdered sugar|salt|black pepper|peppercorn|oil|olive oil|vegetable oil|coconut oil|sesame oil|vinegar|sauce|tomato sauce|pasta sauce|marinara|pizza sauce|alfredo|pesto|salsa|ketchup|mustard|mayo|mayonnaise|dressing|salad dressing|soup|chicken soup|tomato soup|broth|chicken broth|beef broth|vegetable broth|chicken stock|stock|bouillon|gravy|canned|can|tuna|cereal|oatmeal|oat|pancake mix|syrup|maple syrup|honey|molasses|jam|jelly|peanut butter|almond butter|nutella|spice|cinnamon|vanilla|baking soda|baking powder|yeast|cocoa|chocolate chip|tomato paste|diced tomato|crushed tomato|soy sauce|hot sauce|sriracha|bbq sauce|barbecue sauce|worcestershire|fish sauce|enchilada sauce|taco shell|taco seasoning|breadcrumb|stuffing|mac and cheese|pickle|olive|relish|caper|coconut milk|lemon juice|lime juice|jello|pudding|applesauce|tahini' },
+  { id: 'snacks', name: 'Snacks & drinks', hue: 290, x: 100, y: 180, w: 160, h: 74, stop: 'M1',
+    kw: 'chip|potato chip|tortilla chip|corn chip|vinegar chip|cracker|cheese cracker|cheese puff|pretzel|popcorn|cookie|candy|chocolate|milk chocolate|dark chocolate|hot chocolate|gummy|nut|almond|peanut|cashew|walnut|pecan|pistachio|trail mix|granola|granola bar|protein bar|bar|snack|jerky|rice cake|fruit snack|marshmallow|gum|dip|queso|soda|cola|cream soda|ginger ale|tonic|seltzer|sparkling water|water|bottled water|juice|orange juice|apple juice|cranberry juice|lemonade|sports drink|gatorade|energy drink|beer|wine|champagne|vodka|whiskey|coffee|tea|iced tea|kombucha' },
+  { id: 'household', name: 'Household & health', short: 'Household', hue: 178, x: 100, y: 284, w: 160, h: 84, stop: 'B1',
+    kw: 'paper towel|toilet paper|tissue|kleenex|napkin|paper plate|paper cup|plastic cup|trash bag|garbage bag|trash can|foil|aluminum foil|plastic wrap|saran wrap|zip bag|ziploc|sandwich bag|freezer bag|parchment|detergent|laundry|fabric softener|dryer sheet|dish soap|dishwasher|sponge|bleach|cleaner|disinfectant|wipe|lysol|windex|soap|hand soap|bar soap|body wash|shampoo|conditioner|toothpaste|toothbrush|floss|mouthwash|deodorant|razor|shaving cream|lotion|sunscreen|lip balm|bandage|band aid|tylenol|ibuprofen|advil|aspirin|vitamin|fish oil|medicine|allergy|cold medicine|cough|battery|light bulb|lightbulb|candle|match|lighter|dog food|cat food|pet food|cat litter|litter|diaper|baby wipe|baby food|formula|tampon|maxi pad|makeup|cotton ball|q tip|cotton swab|coffee filter|air freshener|mop|broom|glue|tape|scissors|gift wrap|greeting card' }
+];
+const SEC = Object.fromEntries(SECTIONS.map(s => [s.id, s]));
+
+function singular(w) {
+  if (w.length > 3) {
+    if (/ies$/.test(w)) return w.slice(0, -3) + 'y';
+    if (/(ches|shes|xes|sses|oes)$/.test(w)) return w.slice(0, -2);
+    if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+  }
+  return w;
+}
+function norm(s) {
+  return ' ' + s.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean).map(singular).join(' ') + ' ';
+}
+const KW = SECTIONS.map(s => ({ id: s.id, list: s.kw.split('|').map(k => norm(k).trim()).filter(Boolean) }));
+
+/* The longest matching keyword wins, so "orange juice" beats "orange". */
+function guess(name) {
+  const n = norm(name);
+  let best = null, len = 0;
+  for (const k of KW) for (const w of k.list) {
+    if (w.length > len && n.indexOf(' ' + w + ' ') > -1) { best = k.id; len = w.length; }
+  }
+  return best ? { sec: best, sure: true } : { sec: 'pantry', sure: false };
+}
+
+function parse(text) {
+  let name = text.trim(), qty = 0, m;
+  if ((m = name.match(/^(\d{1,3})\s*(?:x|\u00d7)?\s+(.+)$/i))) { qty = +m[1]; name = m[2]; }
+  else if ((m = name.match(/^(.+?)\s*(?:x|\u00d7)\s*(\d{1,3})$/i))) { name = m[1]; qty = +m[2]; }
+  name = name.replace(/\s+/g, ' ').trim().slice(0, 80);
+  name = name.charAt(0).toUpperCase() + name.slice(1);
+  return { name, qty: qty > 1 ? qty : 0 };
+}
+
+/* Corridors of the floor plan. Stops sit in the walkway beside each section. */
+const NODES = {
+  S: [92, 430], G: [92, 404], L1: [92, 334], BL: [92, 270], L2: [92, 235], ML: [92, 175],
+  L3: [92, 142], TL: [92, 90], T1: [130, 90], T2: [230, 90], TR: [268, 90], R1: [268, 175],
+  M1: [180, 175], B1: [180, 270], BR: [268, 270], CH: [268, 390]
+};
+const EDGES = [
+  ['S', 'G'], ['G', 'L1'], ['L1', 'BL'], ['BL', 'L2'], ['L2', 'ML'], ['ML', 'L3'], ['L3', 'TL'],
+  ['TL', 'T1'], ['T1', 'T2'], ['T2', 'TR'], ['TR', 'R1'], ['R1', 'M1'], ['M1', 'ML'],
+  ['R1', 'BR'], ['BR', 'B1'], ['B1', 'BL'], ['BR', 'CH']
+];
+const ADJ = {};
+for (const [a, b] of EDGES) {
+  const d = Math.abs(NODES[a][0] - NODES[b][0]) + Math.abs(NODES[a][1] - NODES[b][1]);
+  (ADJ[a] = ADJ[a] || []).push([b, d]);
+  (ADJ[b] = ADJ[b] || []).push([a, d]);
+}
+function shortest(a, b) {
+  if (a === b) return [a];
+  const dist = {}, prev = {}, todo = new Set(Object.keys(NODES));
+  for (const k of todo) dist[k] = Infinity;
+  dist[a] = 0;
+  while (todo.size) {
+    let u = null;
+    for (const k of todo) if (u === null || dist[k] < dist[u]) u = k;
+    if (dist[u] === Infinity || u === b) break;
+    todo.delete(u);
+    for (const [v, d] of ADJ[u] || []) {
+      if (todo.has(v) && dist[u] + d < dist[v]) { dist[v] = dist[u] + d; prev[v] = u; }
+    }
+  }
+  const path = [b];
+  while (path[0] !== a) {
+    const p = prev[path[0]];
+    if (p === undefined) return [a, b];
+    path.unshift(p);
+  }
+  return path;
+}
+function routePoints(secIds) {
+  const stops = ['S'];
+  for (const id of secIds) {
+    const st = SEC[id].stop;
+    if (stops[stops.length - 1] !== st) stops.push(st);
+  }
+  stops.push('CH');
+  let nodes = [];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const seg = shortest(stops[i], stops[i + 1]);
+    nodes = nodes.concat(i ? seg.slice(1) : seg);
+  }
+  return nodes.map(n => NODES[n]);
+}
+/*--PURE-END--*/
+
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const SAMPLE = ['Bananas', 'Baby spinach', 'Sourdough loaf', 'Sliced turkey', 'Chicken thighs', 'Milk', 'Eggs',
+    'Frozen pizza', 'Spaghetti', 'Pasta sauce', 'Tortilla chips', 'Paper towels'];
+  const LS_KEY = 'aisle-walk-v1';
+
+  let items = [];
+  let mode = 'pending';           // 'db' | 'local' | 'pending'
+  let col = null, unsub = null, loadTimer = null, loaded = false;
+  const state = { focus: null };
+  let resolveReady;
+  const readyP = new Promise(r => { resolveReady = r; });
+  const queues = {};
+  let toastTimer = null;
+
+  /* ---------- storage ---------- */
+  function newId() { return 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(items)); } catch (e) { /* storage unavailable */ } }
+  function loadLocal() {
+    try { const v = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function queue(id, fn) {
+    const p = (queues[id] || Promise.resolve()).then(fn, fn);
+    queues[id] = p.catch(() => {});
+    return p;
+  }
+  function toLocal(note) {
+    if (unsub) { try { unsub(); } catch (e) { /* ignore */ } unsub = null; }
+    clearTimeout(loadTimer);
+    mode = 'local';
+    saveLocal();
+    setStatus(note || 'Saved on this device only.');
+    toast('Could not reach your saved list. Saving on this device only.');
+  }
+  async function opAdd(it) {
+    if (mode === 'db') {
+      try { await queue(it.id, () => col.doc(it.id).set(it)); return; } catch (e) { toLocal(); }
+    }
+    items.push(it); saveLocal(); render();
+  }
+  async function opPatch(id, patch) {
+    if (mode === 'db') {
+      try { await queue(id, () => col.doc(id).update(patch)); return; } catch (e) { toLocal(); }
+    }
+    const it = items.find(x => x.id === id);
+    if (it) Object.assign(it, patch);
+    saveLocal(); render();
+  }
+  async function opDel(id) {
+    if (mode === 'db') {
+      try { await queue(id, () => col.doc(id).delete()); return; } catch (e) { toLocal(); }
+    }
+    items = items.filter(x => x.id !== id);
+    saveLocal(); render();
+  }
+
+  /* ---------- helpers ---------- */
+  function setStatus(t) { $('#status').textContent = t || ''; }
+  function toast(t) {
+    const el = $('#toast');
+    el.textContent = t; el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
+  }
+  function secOf(it) { return SEC[it.sec] ? it.sec : 'pantry'; }
+  function stats() {
+    const per = {};
+    for (const s of SECTIONS) per[s.id] = { p: 0, d: 0 };
+    for (const it of items) { const c = per[secOf(it)]; if (it.done) c.d++; else c.p++; }
+    const need = SECTIONS.filter(s => per[s.id].p > 0).map(s => s.id);
+    const no = {};
+    need.forEach((id, i) => { no[id] = i + 1; });
+    const pending = items.filter(i => !i.done).length;
+    return { per, need, no, pending, done: items.length - pending };
+  }
+  function focusKey() { const a = document.activeElement; return a && a.dataset ? a.dataset.fk || null : null; }
+  function restoreFocus(k) {
+    if (!k) return;
+    const el = document.querySelector('[data-fk="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]');
+    if (el) el.focus({ preventScroll: true });
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    const fk = focusKey();
+    if (state.focus && !items.some(i => secOf(i) === state.focus)) state.focus = null;
+    const st = stats();
+    renderSummary(st);
+    renderList(st);
+    renderMap(st);
+    restoreFocus(fk);
+  }
+
+  function renderSummary(st) {
+    const total = items.length;
+    $('#sumText').textContent = total
+      ? st.pending + ' to get \u00b7 ' + st.done + ' picked'
+      : 'Nothing on the list yet';
+    $('#barFill').style.width = total ? Math.round(st.done / total * 100) + '%' : '0%';
+    $('#clearBtn').hidden = st.done === 0;
+    $('#copyBtn').hidden = total === 0;
+    $('#tabCount').textContent = st.pending ? String(st.pending) : '';
+    $('#empty').hidden = total > 0;
+    const fb = $('#focusBar');
+    fb.hidden = !state.focus;
+    if (state.focus) $('#focusText').textContent = 'Showing ' + SEC[state.focus].name + ' only';
+  }
+
+  function mkSvg(path) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', path.vb); s.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', path.d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', path.w); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p);
+    return s;
+  }
+
+  function renderList(st) {
+    const box = $('#groups');
+    box.textContent = '';
+    const vis = state.focus ? items.filter(i => secOf(i) === state.focus) : items;
+    for (const s of SECTIONS) {
+      const mine = vis.filter(i => secOf(i) === s.id);
+      if (!mine.length) continue;
+      mine.sort((a, b) => (a.done - b.done) || ((a.t || 0) - (b.t || 0)));
+      const g = document.createElement('div');
+      g.className = 'group';
+      g.style.setProperty('--hue', s.hue);
+      const h = document.createElement('div');
+      h.className = 'ghead';
+      const dot = document.createElement('span'); dot.className = 'dot';
+      h.appendChild(dot);
+      if (st.no[s.id]) {
+        const n = document.createElement('span'); n.className = 'num'; n.textContent = st.no[s.id];
+        n.title = 'Stop ' + st.no[s.id]; h.appendChild(n);
+      }
+      const nm = document.createElement('span'); nm.textContent = s.name; h.appendChild(nm);
+      const cnt = document.createElement('span'); cnt.className = 'cnt';
+      cnt.textContent = st.per[s.id].p ? st.per[s.id].p + ' to get' : 'Done';
+      h.appendChild(cnt);
+      g.appendChild(h);
+
+      const ul = document.createElement('ul'); ul.className = 'rows';
+      for (const it of mine) ul.appendChild(row(it));
+      g.appendChild(ul);
+      box.appendChild(g);
+    }
+  }
+
+  function row(it) {
+    const li = document.createElement('li');
+    li.className = 'row' + (it.done ? ' done' : '');
+
+    const chk = document.createElement('button');
+    chk.type = 'button'; chk.className = 'check';
+    chk.setAttribute('role', 'checkbox');
+    chk.setAttribute('aria-checked', it.done ? 'true' : 'false');
+    chk.setAttribute('aria-label', it.name);
+    chk.dataset.fk = 'chk:' + it.id;
+    chk.appendChild(mkSvg({ vb: '0 0 16 16', d: 'M3.5 8.5l3 3 6-7', w: 2.2 }));
+    chk.addEventListener('click', () => opPatch(it.id, { done: !it.done }));
+    li.appendChild(chk);
+
+    const txt = document.createElement('div'); txt.className = 'txt';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
+    txt.appendChild(nm);
+    if (it.qty > 1) {
+      const q = document.createElement('span'); q.className = 'qty'; q.textContent = '\u00d7' + it.qty;
+      txt.appendChild(q);
+    }
+    if (it.guess && !it.done) {
+      const hint = document.createElement('span'); hint.className = 'hint';
+      hint.textContent = 'Not sure where this goes. Pick a section.';
+      txt.appendChild(hint);
+    }
+    li.appendChild(txt);
+
+    const sel = document.createElement('select');
+    sel.className = 'secsel' + (it.guess && !it.done ? ' needs' : '');
+    sel.setAttribute('aria-label', 'Section for ' + it.name);
+    sel.dataset.fk = 'sel:' + it.id;
+    for (const s of SECTIONS) {
+      const o = document.createElement('option');
+      o.value = s.id; o.textContent = s.short || s.name;
+      if (s.id === secOf(it)) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => opPatch(it.id, { sec: sel.value, guess: false }));
+    li.appendChild(sel);
+
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del';
+    del.setAttribute('aria-label', 'Remove ' + it.name);
+    del.dataset.fk = 'del:' + it.id;
+    del.appendChild(mkSvg({ vb: '0 0 14 14', d: 'M2 2l10 10M12 2L2 12', w: 2 }));
+    del.addEventListener('click', () => opDel(it.id));
+    li.appendChild(del);
+    return li;
+  }
+
+  function renderMap(st) {
+    let h = '<rect class="floor" x="8" y="8" width="344" height="454" rx="8"/>';
+    for (const s of SECTIONS) {
+      const c = st.per[s.id];
+      const cls = 'sec' + (c.p ? ' has' : '') + (state.focus === s.id ? ' focus' : '');
+      const label = s.name + (c.p ? ', ' + c.p + ' to get' : '');
+      h += '<g class="' + cls + '" style="--hue:' + s.hue + '" data-id="' + s.id + '" data-fk="sec:' + s.id +
+        '" tabindex="0" role="button" aria-pressed="' + (state.focus === s.id) + '" aria-label="' + esc(label) + '">' +
+        '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="6"/>' +
+        '<text x="' + (s.x + 8) + '" y="' + (s.y + 16) + '">' + esc(s.short || s.name) + '</text></g>';
+    }
+    h += '<g class="zone"><rect x="20" y="412" width="72" height="36" rx="6"/><text x="56" y="434" text-anchor="middle">Entrance</text></g>';
+    h += '<g class="zone checkout"><rect x="176" y="396" width="164" height="52" rx="6"/>' +
+      '<path class="lane" d="M200 408v14M230 408v14M260 408v14M290 408v14M320 408v14"/>' +
+      '<text x="258" y="441" text-anchor="middle">Checkout</text></g>';
+
+    if (st.need.length) {
+      const pts = routePoints(st.need).map(p => p[0] + ',' + p[1]).join(' ');
+      h += '<polyline class="halo" points="' + pts + '"/><polyline class="route" points="' + pts + '"/>';
+      h += '<circle class="endpt" cx="' + NODES.S[0] + '" cy="' + NODES.S[1] + '" r="4"/>';
+      h += '<circle class="endpt" cx="' + NODES.CH[0] + '" cy="' + NODES.CH[1] + '" r="4"/>';
+    }
+    for (const s of SECTIONS) {
+      const c = st.per[s.id];
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2 + 4;
+      if (c.p) {
+        h += '<g class="pin" transform="translate(' + cx + ' ' + cy + ')"><circle r="11"/><text text-anchor="middle" dy="4">' + st.no[s.id] + '</text></g>';
+      } else if (c.d) {
+        h += '<g class="pin done" transform="translate(' + cx + ' ' + cy + ')"><circle r="11"/><path d="M-4.5 0.5l3 3 6-7"/></g>';
+      }
+    }
+    $('#map').innerHTML = h;
+
+    const note = $('#mapNote');
+    note.textContent = '';
+    if (state.focus) {
+      const s = SEC[state.focus];
+      const names = items.filter(i => secOf(i) === state.focus && !i.done).map(i => i.name);
+      const b = document.createElement('strong'); b.textContent = s.name + ': ';
+      note.appendChild(b);
+      note.appendChild(document.createTextNode(names.length ? names.join(', ') : 'everything here is picked.'));
+    } else if (st.need.length) {
+      const b = document.createElement('strong'); b.textContent = 'Route: ';
+      note.appendChild(b);
+      note.appendChild(document.createTextNode(st.need.map(id => SEC[id].name).join(' \u2192 ') + ' \u2192 Checkout. Tap a section to see its items.'));
+    } else if (items.length) {
+      note.textContent = 'Everything is picked. Head to checkout.';
+    } else {
+      note.textContent = 'Add items and your route appears here.';
+    }
+  }
+
+  /* ---------- actions ---------- */
+  async function addMany(text) {
+    const parts = text.split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+    let t = Date.now();
+    for (const p of parts) {
+      const q = parse(p);
+      if (!q.name) continue;
+      const g = guess(q.name);
+      await opAdd({ id: newId(), name: q.name, qty: q.qty, sec: g.sec, guess: !g.sure, done: false, t: t++ });
+    }
+  }
+  function listText() {
+    const st = stats();
+    const lines = ['Aisle Walk'];
+    for (const s of SECTIONS) {
+      const mine = items.filter(i => secOf(i) === s.id && !i.done);
+      if (!mine.length) continue;
+      lines.push('', s.name.toUpperCase());
+      for (const i of mine) lines.push('- ' + i.name + (i.qty > 1 ? ' x' + i.qty : ''));
+    }
+    if (st.pending === 0) lines.push('', 'Nothing left to get.');
+    return lines.join('\n');
+  }
+
+  $('#addForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const inp = $('#newItem');
+    const v = inp.value.trim();
+    if (!v) return;
+    inp.value = '';
+    await readyP;
+    await addMany(v);
+  });
+  $('#sampleBtn').addEventListener('click', async () => { await readyP; await addMany(SAMPLE.join(', ')); });
+  $('#clearBtn').addEventListener('click', async () => {
+    for (const it of items.filter(i => i.done)) await opDel(it.id);
+  });
+  $('#copyBtn').addEventListener('click', () => {
+    const text = listText();
+    try {
+      navigator.clipboard.writeText(text).then(() => toast('List copied.'), () => toast('Copying is not available here.'));
+    } catch (e) { toast('Copying is not available here.'); }
+  });
+  $('#focusClear').addEventListener('click', () => { state.focus = null; render(); });
+  function toggleFocus(id) { state.focus = state.focus === id ? null : id; render(); }
+  $('#map').addEventListener('click', e => {
+    const g = e.target.closest ? e.target.closest('.sec') : null;
+    if (g) toggleFocus(g.dataset.id);
+  });
+  $('#map').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const g = e.target.closest ? e.target.closest('.sec') : null;
+    if (g) { e.preventDefault(); toggleFocus(g.dataset.id); }
+  });
+  function setView(v) {
+    $('#app').dataset.view = v;
+    $('#tabList').setAttribute('aria-selected', v === 'list');
+    $('#tabMap').setAttribute('aria-selected', v === 'map');
+  }
+  $('#tabList').addEventListener('click', () => setView('list'));
+  $('#tabMap').addEventListener('click', () => setView('map'));
+
+  function useLocal() {
+    mode = 'local';
+    items = loadLocal();
+    setStatus('Saved on this device.');
+    render();
+  }
+  useLocal();
+  resolveReady();
+})();
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body></html>
