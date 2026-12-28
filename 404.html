@@ -203,6 +203,27 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
   max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px;
   background: var(--fg); color: var(--bg); font-size: 14px; z-index: 20;
 }
+
+.storebar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:12px; }
+.storebar .who { flex:1 1 200px; min-width:0; }
+.storebar .who strong { display:block; overflow-wrap:anywhere; }
+.storebar .who span { font-size:13px; color:var(--muted); }
+.finder, .cmp { margin-bottom:12px; }
+.finder form { display:flex; flex-wrap:wrap; gap:8px; }
+.finder input { flex:1 1 180px; min-width:0; height:44px; padding:0 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg); }
+.results { list-style:none; margin:10px 0 0; padding:0; }
+.results li { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+.results .nm2 { flex:1; min-width:0; overflow-wrap:anywhere; }
+.results .nm2 small { display:block; color:var(--muted); font-size:12px; }
+.smallbtn { height:34px; padding:0 12px; border-radius:8px; border:1px solid var(--line); background:var(--surface); font-weight:600; font-size:13px; }
+.smallbtn.on { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.msg { margin:8px 0 0; font-size:13px; color:var(--muted); }
+.price { flex:none; width:74px; height:34px; padding:0 6px; border-radius:8px; border:1px solid var(--line); background:var(--bg); font-size:13px; }
+.row { flex-wrap:wrap; }
+.txt { flex:1 1 130px; }
+.lookup { margin-left:8px; font-size:12px; color:var(--accent); font-weight:600; text-decoration:none; }
+.cmp h2 { margin:0 0 6px; font:600 17px var(--font-head); }
+.cmp li.best { color:var(--accent); font-weight:600; }
 </style>
 </head><body>
 
@@ -214,6 +235,27 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
     </div>
     <p id="status" class="status" role="status"></p>
   </header>
+
+  <section class="panel storebar" aria-label="Your store">
+    <div class="who"><strong id="storeName">No store chosen</strong><span id="storeSub">Pick your store to save prices and compare stores.</span></div>
+    <button type="button" class="ghost" id="storeBtn">Choose store</button>
+    <button type="button" class="ghost" id="cmpBtn" hidden>Compare prices</button>
+  </section>
+  <section class="panel finder" id="finder" hidden aria-label="Find a store">
+    <form id="findForm" autocomplete="off">
+      <label class="sr" for="addr">Address or ZIP code</label>
+      <input id="addr" type="text" placeholder="Address or ZIP code" maxlength="120">
+      <button type="submit" class="primary">Find stores</button>
+      <button type="button" class="ghost" id="locBtn">Use my location</button>
+    </form>
+    <p class="msg" id="findMsg" role="status"></p>
+    <ul class="results" id="results"></ul>
+  </section>
+  <section class="panel cmp" id="cmp" hidden aria-label="Compare prices">
+    <h2>Compare prices</h2>
+    <ul class="results" id="cmpList"></ul>
+    <p class="msg">Prices come from what you type next to each item, saved per store. Stores with every item priced are ranked by total.</p>
+  </section>
 
   <div class="tabs" role="tablist" aria-label="View">
     <button type="button" role="tab" id="tabList" aria-selected="true" aria-controls="listPanel">List <span id="tabCount" class="badge"></span></button>
@@ -466,13 +508,19 @@ function routePoints(secIds) {
     renderSummary(st);
     renderList(st);
     renderMap(st);
+    renderStore();
     restoreFocus(fk);
   }
 
+  function estText() {
+    const cs = curStore(); if (!cs) return '';
+    const t = totals(cs.id);
+    return t.priced ? ' \u00b7 est. ' + money(t.sum) + (t.missing ? ' (' + t.priced + ' priced)' : '') : '';
+  }
   function renderSummary(st) {
     const total = items.length;
     $('#sumText').textContent = total
-      ? st.pending + ' to get \u00b7 ' + st.done + ' picked'
+      ? st.pending + ' to get \u00b7 ' + st.done + ' picked' + estText()
       : 'Nothing on the list yet';
     $('#barFill').style.width = total ? Math.round(st.done / total * 100) + '%' : '0%';
     $('#clearBtn').hidden = st.done === 0;
@@ -553,6 +601,10 @@ function routePoints(secIds) {
       hint.textContent = 'Not sure where this goes. Pick a section.';
       txt.appendChild(hint);
     }
+    const lk = document.createElement('a');
+    lk.className = 'lookup'; lk.textContent = 'Compare online'; lk.target = '_blank'; lk.rel = 'noopener';
+    lk.href = 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(it.name);
+    txt.appendChild(lk);
     li.appendChild(txt);
 
     const sel = document.createElement('select');
@@ -574,6 +626,20 @@ function routePoints(secIds) {
     del.dataset.fk = 'del:' + it.id;
     del.appendChild(mkSvg({ vb: '0 0 14 14', d: 'M2 2l10 10M12 2L2 12', w: 2 }));
     del.addEventListener('click', () => opDel(it.id));
+    const cs = curStore();
+    if (cs) {
+      const pr = document.createElement('input');
+      pr.className = 'price'; pr.type = 'text'; pr.inputMode = 'decimal'; pr.placeholder = '$ price';
+      pr.setAttribute('aria-label', 'Price of ' + it.name + ' at ' + cs.name);
+      pr.dataset.fk = 'pr:' + it.id;
+      const cur = priceOf(cs.id, it); if (cur != null) pr.value = cur.toFixed(2);
+      pr.addEventListener('change', () => {
+        const n = parseFloat(pr.value.replace(/[^0-9.]/g, ''));
+        setPrice(cs.id, it, isFinite(n) && n >= 0 ? n : null);
+        render();
+      });
+      li.appendChild(pr);
+    }
     li.appendChild(del);
     return li;
   }
@@ -629,6 +695,115 @@ function routePoints(secIds) {
       note.textContent = 'Add items and your route appears here.';
     }
   }
+
+
+  /* ---------- stores and prices ---------- */
+  const ST_KEY = 'aisle-walk-stores-v1', PR_KEY = 'aisle-walk-prices-v1';
+  let stores = [], curId = null, prices = {};
+  function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* unavailable */ } }
+  stores = (lsGet(ST_KEY, {}).list) || [];
+  curId = (lsGet(ST_KEY, {}).cur) || null;
+  prices = lsGet(PR_KEY, {});
+  function saveStores() { lsSet(ST_KEY, { list: stores, cur: curId }); }
+  function curStore() { return stores.find(x => x.id === curId) || null; }
+  function pkey(name) { return name.toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function priceOf(storeId, it) { const p = prices[storeId] && prices[storeId][pkey(it.name)]; return typeof p === 'number' ? p : null; }
+  function setPrice(storeId, it, val) {
+    prices[storeId] = prices[storeId] || {};
+    if (val == null) delete prices[storeId][pkey(it.name)]; else prices[storeId][pkey(it.name)] = val;
+    lsSet(PR_KEY, prices);
+  }
+  const money = n => '$' + n.toFixed(2);
+  function miles(a, b, c, d) {
+    const R = 3958.8, r = x => x * Math.PI / 180;
+    const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function totals(storeId) {
+    let sum = 0, priced = 0;
+    for (const it of items) { const p = priceOf(storeId, it); if (p != null) { sum += p * Math.max(1, it.qty || 1); priced++; } }
+    return { sum, priced, missing: items.length - priced };
+  }
+  function renderStore() {
+    const cs = curStore();
+    $('#storeName').textContent = cs ? cs.name : 'No store chosen';
+    $('#storeSub').textContent = cs ? (cs.addr || 'Saved store') : 'Pick your store to save prices and compare stores.';
+    $('#storeBtn').textContent = cs ? 'Change store' : 'Choose store';
+    $('#cmpBtn').hidden = stores.length === 0 || items.length === 0;
+    if ($('#cmpBtn').hidden) $('#cmp').hidden = true;
+    if (!$('#cmp').hidden) renderCmp();
+  }
+  function renderCmp() {
+    const ul = $('#cmpList'); ul.textContent = '';
+    const rows = stores.map(s => Object.assign({ s }, totals(s.id)));
+    const full = rows.filter(r => r.missing === 0 && items.length).sort((a, b) => a.sum - b.sum);
+    const rest = rows.filter(r => !(r.missing === 0 && items.length));
+    full.concat(rest).forEach((r, i) => {
+      const li = document.createElement('li');
+      if (full.length > 1 && i === 0) li.className = 'best';
+      const nm = document.createElement('span'); nm.className = 'nm2'; nm.textContent = r.s.name;
+      const small = document.createElement('small'); small.textContent = r.missing === 0 ? 'All items priced' : r.priced + ' of ' + items.length + ' priced';
+      nm.appendChild(small); li.appendChild(nm);
+      const t = document.createElement('span'); t.textContent = r.priced ? money(r.sum) + (r.missing ? '+' : '') : 'No prices';
+      li.appendChild(t);
+      ul.appendChild(li);
+    });
+  }
+  function useStore(st) {
+    if (!stores.some(x => x.id === st.id)) stores.unshift(st);
+    stores = stores.slice(0, 6);
+    curId = st.id; saveStores();
+    $('#finder').hidden = true;
+    toast('Using ' + st.name);
+    render();
+  }
+  async function findNear(lat, lon, label) {
+    const msg = $('#findMsg'), ul = $('#results');
+    msg.textContent = 'Looking for supermarkets near ' + label + '\u2026'; ul.textContent = '';
+    const q = '[out:json][timeout:20];nwr["shop"="supermarket"](around:8000,' + lat + ',' + lon + ');out center tags 40;';
+    try {
+      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      if (!r.ok) throw new Error('bad');
+      const j = await r.json();
+      const list = (j.elements || []).map(e => {
+        const la = e.lat != null ? e.lat : e.center && e.center.lat, lo = e.lon != null ? e.lon : e.center && e.center.lon;
+        const t = e.tags || {};
+        if (la == null || !t.name) return null;
+        const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' ');
+        return { id: 'osm:' + e.type + e.id, name: String(t.name), brand: t.brand || '', addr: addr, lat: la, lon: lo, d: miles(lat, lon, la, lo) };
+      }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 15);
+      msg.textContent = list.length ? 'Tap a store to use it.' : 'No supermarkets found within 5 miles. Try a different address.';
+      for (const st of list) {
+        const li = document.createElement('li');
+        const nm = document.createElement('span'); nm.className = 'nm2'; nm.textContent = st.name;
+        const small = document.createElement('small'); small.textContent = (st.addr ? st.addr + ' \u00b7 ' : '') + st.d.toFixed(1) + ' mi';
+        nm.appendChild(small); li.appendChild(nm);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'smallbtn'; b.textContent = 'Use';
+        b.addEventListener('click', () => useStore({ id: st.id, name: st.name, addr: st.addr, lat: st.lat, lon: st.lon }));
+        li.appendChild(b); ul.appendChild(li);
+      }
+    } catch (e) { msg.textContent = 'Could not load stores right now. Check your connection and try again.'; }
+  }
+  async function geocode(text) {
+    const msg = $('#findMsg'); msg.textContent = 'Finding that address\u2026';
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=' + encodeURIComponent(text));
+      const j = await r.json();
+      if (!j.length) { msg.textContent = 'Could not find that address. Try adding the city or state.'; return; }
+      await findNear(+j[0].lat, +j[0].lon, String(j[0].display_name).split(',').slice(0, 2).join(','));
+    } catch (e) { msg.textContent = 'Could not look up that address right now. Try again.'; }
+  }
+  $('#storeBtn').addEventListener('click', () => { const f = $('#finder'); f.hidden = !f.hidden; if (!f.hidden) $('#addr').focus(); });
+  $('#cmpBtn').addEventListener('click', () => { const c = $('#cmp'); c.hidden = !c.hidden; if (!c.hidden) renderCmp(); });
+  $('#findForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#addr').value.trim(); if (v) geocode(v); });
+  $('#locBtn').addEventListener('click', () => {
+    const msg = $('#findMsg');
+    if (!navigator.geolocation) { msg.textContent = 'Location is not available here. Type an address instead.'; return; }
+    msg.textContent = 'Getting your location\u2026';
+    navigator.geolocation.getCurrentPosition(p => findNear(p.coords.latitude, p.coords.longitude, 'you'),
+      () => { msg.textContent = 'Location was blocked. Type an address or ZIP instead.'; }, { timeout: 10000 });
+  });
 
   /* ---------- actions ---------- */
   async function addMany(text) {
