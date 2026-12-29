@@ -224,6 +224,15 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
 .lookup { margin-left:8px; font-size:12px; color:var(--accent); font-weight:600; text-decoration:none; }
 .cmp h2 { margin:0 0 6px; font:600 17px var(--font-head); }
 .cmp li.best { color:var(--accent); font-weight:600; }
+
+.go { height:46px; padding:0 18px; border:0; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-weight:700; }
+.steps { margin:12px 0 0; padding:0; list-style:none; }
+.steps li { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+.steps .n { flex:none; min-width:22px; height:22px; padding:0 5px; border-radius:11px; background:var(--accent); color:var(--accent-ink); font-size:12px; line-height:22px; text-align:center; font-weight:700; }
+.steps .t { min-width:0; overflow-wrap:anywhere; }
+.steps .t small { display:block; color:var(--muted); }
+.steps li.fin .n { background:var(--fg); color:var(--bg); }
+.pastebar { display:flex; gap:14px; margin-top:6px; }
 </style>
 </head><body>
 
@@ -238,6 +247,7 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
 
   <section class="panel storebar" aria-label="Your store">
     <div class="who"><strong id="storeName">No store chosen</strong><span id="storeSub">Pick your store to save prices and compare stores.</span></div>
+    <button type="button" class="go" id="goBtn" hidden>Route me through the store</button>
     <button type="button" class="ghost" id="storeBtn">Choose store</button>
     <button type="button" class="ghost" id="cmpBtn" hidden>Compare prices</button>
   </section>
@@ -269,7 +279,8 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
         <input id="newItem" type="text" enterkeyhint="done" placeholder="Add an item, like 2 avocados" maxlength="300">
         <button type="submit" class="primary">Add</button>
       </form>
-      <p class="tip">Add several at once with commas: milk, eggs, bread.</p>
+      <p class="tip">Add several at once with commas, or paste a whole list. Each line becomes an item.</p>
+      <div class="pastebar"><button type="button" class="link" id="pasteBtn">Paste list from clipboard</button></div>
 
       <div class="sum" aria-live="polite">
         <span id="sumText"></span>
@@ -295,9 +306,10 @@ h1 { font: 700 28px/1.1 var(--font-head); letter-spacing: -0.01em; margin: 0 0 4
     </section>
 
     <section class="panel map-panel" id="mapPanel" aria-label="Store map">
-      <div class="maphead"><h2>Store map</h2><span>Typical supermarket layout</span></div>
+      <div class="maphead"><h2 id="mapTitle">Store map</h2><span>Typical supermarket layout</span></div>
       <svg id="map" viewBox="0 0 360 470" role="group" aria-label="Store floor plan with your route"></svg>
       <p class="note" id="mapNote"></p>
+      <ol class="steps" id="steps" aria-label="Your route, stop by stop"></ol>
     </section>
   </main>
 </div>
@@ -694,6 +706,23 @@ function routePoints(secIds) {
     } else {
       note.textContent = 'Add items and your route appears here.';
     }
+
+    const ol = $('#steps'); ol.textContent = '';
+    st.need.forEach(id => {
+      const li = document.createElement('li');
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = st.no[id];
+      const t = document.createElement('span'); t.className = 't';
+      t.textContent = SEC[id].name;
+      const sm = document.createElement('small');
+      sm.textContent = items.filter(i => secOf(i) === id && !i.done).map(i => i.name + (i.qty > 1 ? ' \u00d7' + i.qty : '')).join(', ');
+      t.appendChild(sm); li.appendChild(n); li.appendChild(t); ol.appendChild(li);
+    });
+    if (st.need.length) {
+      const li = document.createElement('li'); li.className = 'fin';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = '\u2713';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = 'Checkout';
+      li.appendChild(n); li.appendChild(t); ol.appendChild(li);
+    }
   }
 
 
@@ -731,6 +760,8 @@ function routePoints(secIds) {
     $('#storeSub').textContent = cs ? (cs.addr || 'Saved store') : 'Pick your store to save prices and compare stores.';
     $('#storeBtn').textContent = cs ? 'Change store' : 'Choose store';
     $('#cmpBtn').hidden = stores.length === 0 || items.length === 0;
+    $('#goBtn').hidden = !cs || !items.some(i => !i.done);
+    $('#mapTitle').textContent = cs ? cs.name : 'Store map';
     if ($('#cmpBtn').hidden) $('#cmp').hidden = true;
     if (!$('#cmp').hidden) renderCmp();
   }
@@ -757,6 +788,7 @@ function routePoints(secIds) {
     $('#finder').hidden = true;
     toast('Using ' + st.name);
     render();
+    if (items.some(i => !i.done)) window.__showRoute();
   }
   async function findNear(lat, lon, label) {
     const msg = $('#findMsg'), ul = $('#results');
@@ -807,7 +839,7 @@ function routePoints(secIds) {
 
   /* ---------- actions ---------- */
   async function addMany(text) {
-    const parts = text.split(/[,\n]+/).map(s => s.trim()).filter(Boolean);
+    const parts = text.split(/[,;\n\r]+/).map(s => s.replace(/^\s*(?:[-*\u2022\u25cf\u25e6\u2610\u2611\u2705]|\[[ xX]?\]|\d{1,2}[.)])\s+/, '').trim()).filter(Boolean);
     let t = Date.now();
     for (const p of parts) {
       const q = parse(p);
@@ -864,6 +896,36 @@ function routePoints(secIds) {
     $('#tabList').setAttribute('aria-selected', v === 'list');
     $('#tabMap').setAttribute('aria-selected', v === 'map');
   }
+  async function pasteText(text) {
+    await readyP;
+    const before = items.length;
+    await addMany(text);
+    const n = items.length - before;
+    if (n > 0) toast('Added ' + n + (n === 1 ? ' item.' : ' items.'));
+  }
+  $('#newItem').addEventListener('paste', e => {
+    const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    if (/[\n\r,;]/.test(t.trim())) { e.preventDefault(); pasteText(t); }
+  });
+  document.addEventListener('paste', e => {
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')) return;
+    const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    if (t.trim()) { e.preventDefault(); pasteText(t); }
+  });
+  $('#pasteBtn').addEventListener('click', async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t && t.trim()) pasteText(t); else toast('Clipboard is empty.');
+    } catch (e) { toast('Tap the add box and paste there instead.'); $('#newItem').focus(); }
+  });
+  function showRoute() {
+    setView('map');
+    state.focus = null; render();
+    const m = $('#mapPanel'); if (m && m.scrollIntoView) m.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('#goBtn').addEventListener('click', showRoute);
+  window.__showRoute = showRoute;
   $('#tabList').addEventListener('click', () => setView('list'));
   $('#tabMap').addEventListener('click', () => setView('map'));
 
